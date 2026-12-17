@@ -9,17 +9,17 @@ vk_session = vk_api.VkApi(token=TOKEN)
 vk = vk_session.get_api()
 longpoll = VkLongPoll(vk_session)
 
+
 def send_message(user_id, text, keyboard=None):
     params = {
         "peer_id": user_id,
         "message": text,
         "random_id": get_random_id(),
     }
-
     if keyboard is not None:
         params["keyboard"] = keyboard.get_keyboard()
-
     vk.messages.send(**params)
+
 
 def start_keyboard():
     keyboard = VkKeyboard(inline=True)
@@ -27,36 +27,54 @@ def start_keyboard():
     keyboard.add_button("Профиль", color=VkKeyboardColor.POSITIVE)
     return keyboard
 
+
 def statistic_keyboard():
     keyboard = VkKeyboard(inline=True)
     keyboard.add_button("Вся статистика", color=VkKeyboardColor.SECONDARY)
+    keyboard.add_line()
     keyboard.add_button("Статистика твоего класса", color=VkKeyboardColor.PRIMARY)
+    keyboard.add_line()
     keyboard.add_button("Статистика твоего направления", color=VkKeyboardColor.PRIMARY)
     return keyboard
 
+
 user_state = {}
 user_data = {}
+
 
 def save_name(user_id, text):
     if not text:
         send_message(user_id, "Напиши имя и фамилию текстом.")
         return
-
     user_data[user_id]["name"] = text
     user_state[user_id] = finished_profile
     send_message(user_id, f"{text}, ты вошёл в свой профиль!")
 
-def start_dialogue(user_id, text):
-    if text not in ("Профиль", "Статистика", "Выйти"):
-        send_message(user_id, "1) Нажми «Статистика», чтобы увидеть статистику рейтинга учащихся\n2) Нажми «Профиль», чтобы войти в свой личный кабинет.", keyboard=start_keyboard())
-        return
-    elif text == "Профиль":
-        profile(user_id)
-    elif text== "Статистика":
-        statistic(user_id)
 
-def statistic(user_id):
-    send_message(user_id, "Выбери какую хочешь увидеть статистику.", keyboard=statistic_keyboard())
+def statistic(user_id, text):
+    """Обработчик выбора вида статистики."""
+    if text == "Вся статистика":
+        send_message(user_id, "Здесь будет статистика всех учащихся ИК")
+    elif text == "Статистика твоего класса":
+        send_message(user_id, "Здесь будет статистика всех учеников твоего класса")
+    elif text == "Статистика твоего направления":
+        send_message(user_id, "Здесь будет статистика учеников, которые учатся в твоём направлении")
+    else:
+        send_message(user_id, "Выбери вариант из списка.", keyboard=statistic_keyboard())
+
+
+def start_dialogue(user_id, text):
+    if text == "Профиль":
+        profile(user_id)
+    elif text == "Статистика":
+        user_state[user_id] = statistic          # следующий шаг — выбор статистики
+        send_message(user_id, "Выбери, какую хочешь увидеть статистику.",
+                     keyboard=statistic_keyboard())
+    else:
+        send_message(user_id,
+                     "1) Нажми «Статистика», чтобы увидеть статистику рейтинга учащихся\n"
+                     "2) Нажми «Профиль», чтобы войти в свой личный кабинет.",
+                     keyboard=start_keyboard())
 
 
 def profile(user_id):
@@ -64,8 +82,15 @@ def profile(user_id):
     user_state[user_id] = save_name
     send_message(user_id, "Введи своё имя и фамилию:")
 
-def finished_profile(user_id):
-    send_message(user_id, 'Регистрация уже пройдена. Нажми «Выйти», чтобы выйти из системы')
+
+def finished_profile(user_id, text):
+    if text.lower().strip() == "выйти":
+        user_state.pop(user_id, None)
+        user_data.pop(user_id, None)
+        send_message(user_id, "Ты вышел из системы.", keyboard=start_keyboard())
+    else:
+        send_message(user_id, "Регистрация уже пройдена. Нажми «Выйти», чтобы выйти из системы")
+
 
 print("Бот запущен. Напиши сообществу во ВКонтакте.")
 
@@ -74,6 +99,11 @@ for event in longpoll.listen():
     if event.type == VkEventType.MESSAGE_NEW and event.to_me:
         user_id = event.user_id
         text = event.text.strip()
-
         state = user_state.get(user_id, start_dialogue)
-        state(user_id, text)
+        try:
+            state(user_id, text)
+        except Exception as e:
+            print(f"Ошибка у пользователя {user_id}: {e}")
+            send_message(user_id, "Что-то пошло не так. Попробуй ещё раз.")
+            user_state.pop(user_id, None)   # сбрасываем в стартовое меню
+            user_data.pop(user_id, None)
