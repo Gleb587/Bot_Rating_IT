@@ -30,7 +30,7 @@ def start_keyboard():
 
 def statistic_keyboard():
     keyboard = VkKeyboard(inline=True)
-    keyboard.add_button("Вся статистика", color=VkKeyboardColor.SECONDARY)
+    keyboard.add_button("Личная статистика", color=VkKeyboardColor.SECONDARY)
     keyboard.add_line()
     keyboard.add_button("Статистика твоего класса", color=VkKeyboardColor.PRIMARY)
     keyboard.add_line()
@@ -42,19 +42,9 @@ user_state = {}
 user_data = {}
 
 
-def save_name(user_id, text):
-    if not text:
-        send_message(user_id, "Напиши имя и фамилию текстом.")
-        return
-    user_data[user_id]["name"] = text
-    user_state[user_id] = finished_profile
-    send_message(user_id, f"{text}, ты вошёл в свой профиль!")
-
-
 def statistic(user_id, text):
-    """Обработчик выбора вида статистики."""
-    if text == "Вся статистика":
-        send_message(user_id, "Здесь будет статистика всех учащихся ИК")
+    if text == "Личная статистика":
+        send_message(user_id, "Здесь будет твоя статистика, посещаемость занятий и многое другое")
     elif text == "Статистика твоего класса":
         send_message(user_id, "Здесь будет статистика всех учеников твоего класса")
     elif text == "Статистика твоего направления":
@@ -65,9 +55,9 @@ def statistic(user_id, text):
 
 def start_dialogue(user_id, text):
     if text == "Профиль":
-        profile(user_id)
+        handle_profile_entry(user_id)
     elif text == "Статистика":
-        user_state[user_id] = statistic          # следующий шаг — выбор статистики
+        user_state[user_id] = statistic
         send_message(user_id, "Выбери, какую хочешь увидеть статистику.", keyboard=statistic_keyboard())
     else:
         send_message(user_id,
@@ -76,19 +66,59 @@ def start_dialogue(user_id, text):
                      keyboard=start_keyboard())
 
 
-def profile(user_id):
-    user_data[user_id] = {}
-    user_state[user_id] = save_name
-    send_message(user_id, "Введи своё имя и фамилию:")
+def handle_profile_entry(user_id):
+    if user_id not in user_data:
+        user_data[user_id] = {"registered": False}
+
+    if not user_data[user_id].get("registered"):
+        user_state[user_id] = handle_save_name
+        send_message(user_id, "Введи своё имя и фамилию:")
+    else:
+        name = user_data[user_id].get("name", "Пользователь")
+        send_message(
+            user_id,
+            f"{name}, ты уже в своём профиле!\nЧто хочешь сделать?",
+            keyboard=exit_keyboard()
+        )
+        user_state[user_id] = handle_profile_menu
 
 
-def finished_profile(user_id, text):
-    if text.lower().strip() == "выйти":
+def handle_save_name(user_id, text):
+    text = text.strip()
+    if len(text) > 60 or any(ch.isdigit() for ch in text):
+        send_message(user_id, "Напиши, пожалуйста, реальное имя и фамилию текстом.")
+        return
+
+    if user_id not in user_data:
+        user_data[user_id] = {}
+    user_data[user_id]["name"] = text
+    user_data[user_id]["registered"] = True
+
+    send_message(
+        user_id,
+        f"{text}, ты вошёл в свой профиль!\n"
+        "1) Нажми «Статистика», чтобы увидеть статистику рейтинга учащихся\n"
+        "2) Нажми «Профиль», чтобы вернуться в личный кабинет.",
+        keyboard=start_keyboard()
+    )
+    user_state.pop(user_id, None)
+
+
+def handle_profile_menu(user_id, text):
+    if text == "Выйти":
         user_state.pop(user_id, None)
-        user_data.pop(user_id, None)
         send_message(user_id, "Ты вышел из системы.", keyboard=start_keyboard())
     else:
-        send_message(user_id, "Регистрация уже пройдена. Нажми «Выйти», чтобы выйти из системы")
+        send_message(
+            user_id,
+            "Нажми кнопку «Выйти», чтобы вернуться в главное меню.",
+            keyboard=exit_keyboard()
+        )
+
+def exit_keyboard():
+    keyboard = VkKeyboard(inline=True)
+    keyboard.add_button("Выйти", color=VkKeyboardColor.NEGATIVE)
+    return keyboard
 
 
 print("Бот запущен. Напиши сообществу во ВКонтакте.")
@@ -104,5 +134,5 @@ for event in longpoll.listen():
         except Exception as e:
             print(f"Ошибка у пользователя {user_id}: {e}")
             send_message(user_id, "Что-то пошло не так. Попробуй ещё раз.")
-            user_state.pop(user_id, None)   # сбрасываем в стартовое меню
+            user_state.pop(user_id, None)
             user_data.pop(user_id, None)
