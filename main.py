@@ -68,8 +68,7 @@ def start_dialogue(user_id, text):
         profile(user_id)
     elif text == "Статистика":
         user_state[user_id] = statistic          # следующий шаг — выбор статистики
-        send_message(user_id, "Выбери, какую хочешь увидеть статистику.",
-                     keyboard=statistic_keyboard())
+        send_message(user_id, "Выбери, какую хочешь увидеть статистику.", keyboard=statistic_keyboard())
     else:
         send_message(user_id,
                      "1) Нажми «Статистика», чтобы увидеть статистику рейтинга учащихся\n"
